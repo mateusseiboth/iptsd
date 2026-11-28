@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+/*
+ * Android build: the part of the Microsoft GSL (<gsl/gsl>) that iptsd uses.
+ *
+ * gsl::span is C++20's std::span (the Android build compiles iptsd as C++20). Unlike GSL's
+ * span it does not check bounds on every access.
+ */
+
+#ifndef IPTSD_ANDROID_GSL_GSL
+#define IPTSD_ANDROID_GSL_GSL
+
+#include <gsl/util>
+
+#include <span>
+
+namespace gsl {
+
+using std::span;
+
+} // namespace gsl
+
+#endif // IPTSD_ANDROID_GSL_GSL

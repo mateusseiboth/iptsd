@@ -1,0 +1,74 @@
+// Android build of iptsd (LineageOS for PCs): the touch daemon, the device check its start
+// script runs on every hidraw node, the device presets and the sample config, all on the vendor
+// partition. The debug tools (calibrate, dump, perf, plot, show) are not built.
+//
+// spdlog, CLI11, inih and the GSL are not in the Android tree: android/include holds small
+// stand-ins for the parts iptsd uses (logcat, argv, the INI files, std::span). Eigen comes from
+// external/eigen and fmt from libbase. android/include/configure.h holds the install paths.
+
+package {
+    default_applicable_licenses: ["external_iptsd_license"],
+}
+
+license {
+    name: "external_iptsd_license",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-GPL-2.0-or-later"],
+    license_text: ["LICENSE"],
+}
+
+cc_defaults {
+    name: "iptsd_defaults",
+    vendor: true,
+    // C++20 for std::span, without GNU extensions: gnu++20 defines the macro "linux", the name of
+    // one of iptsd's namespaces (iptsd::core::linux).
+    cpp_std: "c++20",
+    // iptsd reports errors with exceptions and names config types with typeid.
+    rtti: true,
+    cppflags: [
+        "-fexceptions",
+        "-Wall",
+    ],
+    local_include_dirs: [
+        "src",
+        "android/include",
+    ],
+    header_libs: ["libeigen"],
+    shared_libs: [
+        "libbase",
+        "liblog",
+    ],
+}
+
+cc_binary {
+    name: "iptsd",
+    defaults: ["iptsd_defaults"],
+    srcs: ["src/apps/daemon/main.cpp"],
+    required: [
+        "iptsd-check-device",
+        "iptsd.conf",
+        "iptsd-presets",
+    ],
+}
+
+cc_binary {
+    name: "iptsd-check-device",
+    defaults: ["iptsd_defaults"],
+    srcs: ["src/apps/check-device/main.cpp"],
+}
+
+// /vendor/etc/iptsd/iptsd.conf: every option, all commented out (IPTSD_CONFIG_FILE).
+prebuilt_etc {
+    name: "iptsd.conf",
+    src: "etc/iptsd.conf",
+    sub_dir: "iptsd",
+    vendor: true,
+}
+
+// /vendor/etc/iptsd/presets: per device values, picked by the [Device] section (IPTSD_PRESET_DIR).
+prebuilt_etc {
+    name: "iptsd-presets",
+    srcs: ["etc/presets/*.conf"],
+    sub_dir: "iptsd/presets",
+    vendor: true,
+}

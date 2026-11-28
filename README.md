@@ -78,3 +78,18 @@ $ sudo restorecon -vF /usr/local/bin/ipts*
 
 This is only necessary when using `ninja install`. When you install one of the packages from
 GitHub Actions, or build your own package, everything will just work.
+
+### Android (LineageOS for PCs)
+
+This fork (branch `lineage-pc`) builds iptsd for
+[LineageOS for PCs](https://github.com/mateusseiboth/android_device_pc_x86_64) with `Android.bp`:
+`iptsd` and `iptsd-check-device` as vendor binaries, the presets in `/vendor/etc/iptsd/presets` and the
+sample config in `/vendor/etc/iptsd/iptsd.conf`. Drop-in config files go in `/data/vendor/iptsd`, so a
+device can be tuned without a new build. The debug tools are not built.
+
+The Android tree has no spdlog, CLI11, inih or GSL, so `android/include` holds small stand-ins for the
+parts iptsd uses: logging goes to logcat (and to the terminal when run from `adb shell`), and `gsl::span` is
+`std::span` (iptsd is built as C++20). Eigen and fmt come from the Android tree. The device tree starts
+`iptsd` on the touch screen's hidraw node, found with `iptsd-check-device` at boot.
+
+All the touch processing is linux-surface's work, unchanged; the Android port is by Mateus Seiboth (me).
