@@ -42,7 +42,14 @@ public:
 		}
 
 		this->load_dir(common::buildopts::PresetDir);
+
+		/*
+		 * Presets of a source checkout, for running from the git tree. Not on Android:
+		 * init starts the daemon in /, and the policy keeps it out of /system/etc.
+		 */
+#ifndef __ANDROID__
 		this->load_dir("./etc/presets");
+#endif
 
 		/*
 		 * Load configuration file from custom location.
