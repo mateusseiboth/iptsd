@@ -263,9 +263,6 @@ private:
 	{
 		bool reset_singletouch = true;
 
-		const f64 ox = m_overshoot / m_config.width;
-		const f64 oy = m_overshoot / m_config.height;
-
 		for (const contacts::Contact<f64> &contact : contacts) {
 			// Ignore contacts without an index
 			if (!contact.index.has_value())
@@ -273,14 +270,19 @@ private:
 
 			const usize index = contact.index.value();
 
-			// Ignore unstable changes
-			if (!contact.stable.value_or(true))
-				continue;
+			// Ignore unstable changes. The contact is still down: its slot keeps the last stable
+			// values, and so does the singletouch state. Lifting the singletouch contact here
+			// would send BTN_TOUCH 0 while the finger never left the screen, and Android ends
+			// the gesture on BTN_TOUCH 0 (the finger rolling from flat onto its tip changes size
+			// and orientation faster than the stability thresholds allow).
+			if (!contact.stable.value_or(true)) {
+				if (m_single_index == index)
+					reset_singletouch = false;
 
-			// Check if the contact is too far outside of the screen.
-			bool lift = !contact.valid.value_or(true);
-			lift |= contact.mean.x() < -ox || contact.mean.x() > (ox + 1);
-			lift |= contact.mean.y() < -oy || contact.mean.y() > (oy + 1);
+				continue;
+			}
+
+			const bool lift = this->is_lifted(contact);
 
 			if (!lift)
 				this->emit_multitouch(contact);
@@ -300,27 +302,71 @@ private:
 		for (const usize &index : m_lift)
 			this->lift_multitouch(index);
 
-		if (reset_singletouch) {
-			this->lift_singletouch();
+		if (reset_singletouch)
+			this->select_singletouch(contacts);
+	}
 
-			// Search for a new contact to emit as singletouch events.
-			for (const contacts::Contact<f64> &contact : contacts) {
-				// Ignore contacts without an index
-				if (!contact.index.has_value())
-					continue;
+	/*!
+	 * Checks if a contact is invalid or too far outside of the screen.
+	 *
+	 * @param[in] contact The contact to check.
+	 * @return true if the contact has to be lifted.
+	 */
+	[[nodiscard]] bool is_lifted(const contacts::Contact<f64> &contact) const
+	{
+		const f64 ox = m_overshoot / m_config.width;
+		const f64 oy = m_overshoot / m_config.height;
 
-				const usize index = contact.index.value();
+		bool lift = !contact.valid.value_or(true);
+		lift |= contact.mean.x() < -ox || contact.mean.x() > (ox + 1);
+		lift |= contact.mean.y() < -oy || contact.mean.y() > (oy + 1);
 
-				if (index == m_single_index)
-					continue;
+		return lift;
+	}
 
-				if (!contact.valid.value_or(true))
-					continue;
+	/*!
+	 * Hands the singletouch state over to another contact that is still down, in the same frame.
+	 * BTN_TOUCH is only released when no contact is left, so that the other fingers of a
+	 * multitouch gesture are not lifted together with the singletouch contact.
+	 *
+	 * @param[in] contacts All currently active contacts.
+	 */
+	void select_singletouch(const std::vector<contacts::Contact<f64>> &contacts)
+	{
+		const auto is_candidate = [&](const contacts::Contact<f64> &contact) {
+			if (!contact.index.has_value())
+				return false;
 
-				m_single_index = index;
-				return;
-			}
+			if (contact.index.value() == m_single_index)
+				return false;
+
+			return !this->is_lifted(contact);
+		};
+
+		const auto is_stable = [](const contacts::Contact<f64> &contact) {
+			return contact.stable.value_or(true);
+		};
+
+		const auto stable = std::find_if(contacts.cbegin(), contacts.cend(), [&](const auto &c) {
+			return is_candidate(c) && is_stable(c);
+		});
+
+		if (stable != contacts.cend()) {
+			m_single_index = stable->index.value();
+			this->emit_singletouch(*stable);
+			return;
 		}
+
+		// An unstable contact keeps its slot down with the last stable values. Select it, but
+		// leave the singletouch state as it is until the contact is stable again.
+		const auto unstable = std::find_if(contacts.cbegin(), contacts.cend(), is_candidate);
+
+		if (unstable != contacts.cend()) {
+			m_single_index = unstable->index.value();
+			return;
+		}
+
+		this->lift_singletouch();
 	}
 
 	/*!
